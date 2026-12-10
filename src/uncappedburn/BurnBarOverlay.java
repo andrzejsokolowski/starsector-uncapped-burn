@@ -46,6 +46,9 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
     private static final int MAX_SEARCH_NODES = 4000;
 
     private boolean stopped;
+    private boolean foundLogged;
+    private boolean missLogged;
+    private boolean drawLogged;
     private Object core;
     private UIComponentAPI widget;
     private List<UIComponentAPI> segments;
@@ -89,6 +92,12 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
         }
         BarLaps.Segment[] layout = BarLaps.layout(burn, top, bonus);
         if (layout == null) return;
+        if (!drawLogged) {
+            drawLogged = true;
+            PositionAPI first = segments.get(0).getPosition();
+            LOG.info("Uncapped Burn: drawing the burn bar past 20 (burn " + burn + ", top " + top + ", opacity "
+                    + alpha + ", first segment at " + first.getX() + "," + first.getY() + ")");
+        }
 
         GL11.glDisable(GL11.GL_TEXTURE_2D);
         GL11.glEnable(GL11.GL_BLEND);
@@ -147,36 +156,25 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
         segments = null;
         retryIn = RETRY_FRAMES;
 
-        Object found = search(c);
-        if (!(found instanceof UIComponentAPI)) return false;
-        Object bar = null;
-        for (Object child : Reflect.children(found)) {
-            if (Reflect.has(child, "setMaxLevel") && Reflect.has(child, "addIndicator") && Reflect.has(child, "setBonus")) {
-                bar = child;
-                break;
-            }
-        }
-        if (bar == null) return false;
+        BarFinder.Result found = BarFinder.find(c, MAX_SEARCH_NODES);
         List<UIComponentAPI> segs = new ArrayList<>();
-        for (Object child : Reflect.children(bar)) {
-            if (child instanceof UIComponentAPI && Reflect.has(child, "setShowBonus")) segs.add((UIComponentAPI) child);
+        for (Object s : found.segments) {
+            if (s instanceof UIComponentAPI) segs.add((UIComponentAPI) s);
         }
-        if (segs.size() != BarLaps.SEGMENTS) return false;
-        widget = (UIComponentAPI) found;
+        if (!found.complete() || !(found.display instanceof UIComponentAPI) || segs.size() != BarLaps.SEGMENTS) {
+            if (!missLogged) {
+                missLogged = true;
+                LOG.warn("Uncapped Burn: burn bar not found yet, " + found.describe());
+            }
+            return false;
+        }
+        if (!foundLogged) {
+            foundLogged = true;
+            LOG.info("Uncapped Burn: burn bar found, " + found.describe());
+        }
+        widget = (UIComponentAPI) found.display;
         segments = segs;
         return true;
-    }
-
-    /** The fuel and burn display: the only panel with both getCurrBurnLabel and getFuelUse. */
-    private static Object search(Object root) {
-        List<Object> queue = new ArrayList<>();
-        queue.add(root);
-        for (int i = 0; i < queue.size() && i < MAX_SEARCH_NODES; i++) {
-            Object node = queue.get(i);
-            if (Reflect.has(node, "getCurrBurnLabel") && Reflect.has(node, "getFuelUse")) return node;
-            queue.addAll(Reflect.children(node));
-        }
-        return null;
     }
 
     private static boolean isInside(UIComponentAPI component, Object root) {

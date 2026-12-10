@@ -77,6 +77,9 @@ tasks.register('checkBurn', JavaExec) {
     classpath = sourceSets.selftest.runtimeClasspath
     mainClass = 'uncappedburn.BurnCheck'
     executable = "${starsectorPath}/jre/bin/java.exe"
+    // As the game starts: its scrambled field names are only legal with verification off, and the
+    // checks load the game's own screen classes.
+    jvmArgs '-XX:+UnlockDiagnosticVMOptions', '-XX:-BytecodeVerificationLocal', '-XX:-BytecodeVerificationRemote'
 }
 
 /** mod_info.json, the .version file and the Version Checker registration must agree. */

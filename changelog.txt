@@ -1,3 +1,6 @@
+Version 0.1.1 (2026-12-10)
+- Fixed: the burn bar did not change color past burn 20.
+
 Version 0.1.0 (2026-12-10)
 - Fleets can go faster than burn 20: the player's fleet and every other fleet.
 - Fuel costs the same per light-year at any speed. Above burn 20 the game charged less before, also while a storm or slipstream pushed the fleet.

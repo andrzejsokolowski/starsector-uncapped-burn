@@ -2,6 +2,9 @@ package uncappedburn;
 
 import com.fs.starfarer.api.combat.StatBonus;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Headless checks of the burn, fuel and bar math. Run by `gradlew checkBurn`. Never shipped. */
 public final class BurnCheck {
 
@@ -13,6 +16,8 @@ public final class BurnCheck {
         travelSpeed();
         fuel();
         laps();
+        finderOnGameClasses();
+        finderOnScreenTree();
         if (failures > 0) {
             System.out.println(failures + " check(s) FAILED, " + passed + " passed");
             System.exit(1);
@@ -113,6 +118,85 @@ public final class BurnCheck {
         same(BarLaps.lap(60), 3, "60 is lap 3");
         same(BarLaps.lap(61), 4, "61 is lap 4");
         same(BarLaps.lap(999), 5, "999 is lap 5");
+    }
+
+    /**
+     * The finder's tests on the game's own classes (0.98.5a-RC10 names). If a game update renames them,
+     * this fails: find the new names in the decompiled game (classes with getCurrBurnLabel, the bar with
+     * setMaxLevel, the segment with isShowBonus) and check the finder still fits.
+     */
+    private static void finderOnGameClasses() {
+        Class<?> display = gameClass("com.fs.starfarer.coreui.ooOO");
+        Class<?> bar = gameClass("com.fs.starfarer.coreui.classnew");
+        Class<?> segment = gameClass("com.fs.starfarer.coreui.classnew$o");
+        Class<?> logistics = gameClass("com.fs.starfarer.coreui.O0O0");
+        if (display == null || bar == null || segment == null || logistics == null) return;
+        check(BarFinder.isBurnDisplay(display), "the game's fuel and burn display is recognized");
+        check(BarFinder.isSegmentBar(bar), "the game's segment bar is recognized");
+        check(BarFinder.isSegment(segment), "the game's bar segment is recognized");
+        check(!BarFinder.isBurnDisplay(logistics) && !BarFinder.isSegmentBar(logistics) && !BarFinder.isSegment(logistics),
+                "the logistics panel around it is not mistaken for any of them");
+        check(!BarFinder.isSegmentBar(display) && !BarFinder.isSegment(display), "the display is not the bar or a segment");
+        check(!BarFinder.isSegment(bar) && !BarFinder.isBurnDisplay(bar), "the bar is not a segment or the display");
+        check(!Reflect.hasNoArg(segment, "setShowBonus") && Reflect.hasNamed(segment, "setShowBonus"),
+                "a method with an argument is found by name only (the 0.1.0 bug)");
+    }
+
+    private static Class<?> gameClass(String name) {
+        try {
+            return Class.forName(name, false, BurnCheck.class.getClassLoader());
+        } catch (Throwable t) {
+            check(false, "game class " + name + " exists (renamed by a game update?): " + t);
+            return null;
+        }
+    }
+
+    /** A screen built like the game's: core > logistics panel > fuel and burn display > bar > 20 segments. */
+    private static void finderOnScreenTree() {
+        Panel core = new Panel();
+        Panel logistics = new Panel();
+        Display display = new Display();
+        Bar bar = new Bar();
+        core.kids.add(new Panel());
+        core.kids.add(logistics);
+        logistics.kids.add(new Panel());
+        logistics.kids.add(display);
+        display.kids.add(new Panel());   // the burn number
+        display.kids.add(bar);
+        for (int i = 0; i < BarLaps.SEGMENTS; i++) bar.kids.add(new Segment());
+
+        BarFinder.Result r = BarFinder.find(core, 4000);
+        check(r.complete(), "the finder walks down to the bar's 20 segments (" + r.describe() + ")");
+        check(r.display == display && r.bar == bar && r.segments.get(0) == bar.kids.get(0), "and finds the right ones");
+
+        BarFinder.Result none = BarFinder.find(new Panel(), 4000);
+        check(!none.complete() && none.display == null, "an empty screen finds nothing");
+    }
+
+    public static class Panel {
+        final List<Object> kids = new ArrayList<>();
+
+        public List<Object> getChildrenCopy() {
+            return new ArrayList<>(kids);
+        }
+    }
+
+    public static class Display extends Panel {
+        public Object getCurrBurnLabel() { return null; }
+        public Object getFuelUse() { return null; }
+    }
+
+    public static class Bar extends Panel {
+        public void setMaxLevel(float level) {}
+        public void addIndicator(float width, Object color) {}
+        public void setBonus(float bonus) {}
+    }
+
+    /** Private, like the game's segment class. */
+    private static class Segment extends Panel {
+        public boolean isShowBonus() { return false; }
+        public Object getBaseColor() { return null; }
+        public void setShowBonus(boolean show) {}
     }
 
     private static void kinds(BarLaps.Segment[] layout, int from, int to, int kind, int lap, String what) {

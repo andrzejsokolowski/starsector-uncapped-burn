@@ -47,10 +47,15 @@ The decompiled game is in the workspace at `tools/decompiler/out/starsector-core
   both follow distance. Only the player fleet pays fuel in the game (`!isAIMode()`).
 - Saves: both changes sit on saved objects, so `beforeGameSave` takes them all off; the next frame puts
   them back. The script and the bar listener are transient.
-- Bar: `BurnBarOverlay` (a `CampaignUIRenderingListener`, above UI and below tooltips) finds the fuel and
-  burn display in `CampaignState.getCore()` by methods `getCurrBurnLabel` + `getFuelUse`, its bar by
-  `setMaxLevel` + `addIndicator`, the 20 segments by `setShowBonus`, and repaints segments in the game's
-  own slanted shape and lit / within-reach style. The shown burn is read from the box label. Lap logic is
+- Bar: `BurnBarOverlay` (a `CampaignUIRenderingListener`, above UI and below tooltips) uses `BarFinder` to
+  find the fuel and burn display in `CampaignState.getCore()` (no-argument methods `getCurrBurnLabel` +
+  `getFuelUse`), its bar (methods named `setMaxLevel` + `addIndicator` + `setBonus`, any arguments) and the
+  20 segments (no-argument `isShowBonus` + `getBaseColor`), and repaints segments in the game's own slanted
+  shape and lit / within-reach style. `Reflect.has`/`hasNoArg` only see methods WITHOUT arguments (0.1.0
+  looked for `setShowBonus` that way and never found the bar); use `Reflect.hasNamed` for any others.
+  `checkBurn` loads the real RC10 classes (with the game's `-XX:-BytecodeVerification*` flags, which its
+  scrambled field names need) and fails if a game update renames them. The log says once whether the bar
+  was found (`Uncapped Burn: burn bar found` / `not found yet`) and where the first segment was drawn. The shown burn is read from the box label. Lap logic is
   in `BarLaps`. The game draws its HUD before this hook, so text set there would never show; that is why
   fuel is fixed through the stat and not the label.
 - Storms still push only up to burn 30 (`maxStormStrikeBurn`, unchanged).

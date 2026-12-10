@@ -6,8 +6,10 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -21,6 +23,8 @@ import java.util.concurrent.ConcurrentHashMap;
 final class Reflect {
 
     private static final MethodHandle GET_METHOD;
+    private static final MethodHandle GET_METHODS;
+    private static final MethodHandle METHOD_NAME;
     private static final MethodHandle INVOKE;
     private static final MethodHandle METHOD_ACCESSIBLE;
 
@@ -28,9 +32,12 @@ final class Reflect {
         try {
             ClassLoader boot = Class.class.getClassLoader();
             Class<?> method = Class.forName("java.lang.reflect.Method", false, boot);
+            Class<?> methodArray = Class.forName("[Ljava.lang.reflect.Method;", false, boot);
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             GET_METHOD = lookup.findVirtual(Class.class, "getMethod",
                     MethodType.methodType(method, String.class, Class[].class));
+            GET_METHODS = lookup.findVirtual(Class.class, "getMethods", MethodType.methodType(methodArray));
+            METHOD_NAME = lookup.findVirtual(method, "getName", MethodType.methodType(String.class));
             INVOKE = lookup.findVirtual(method, "invoke",
                     MethodType.methodType(Object.class, Object.class, Object[].class));
             METHOD_ACCESSIBLE = lookup.findVirtual(method, "setAccessible",
@@ -43,14 +50,36 @@ final class Reflect {
     private static final Object MISSING = new Object();
     /** Per class and name: the method, or MISSING. Looked up once, since this runs every frame. */
     private static final Map<Class<?>, Map<String, Object>> METHODS = new ConcurrentHashMap<>();
+    /** Per class: the names of all its public methods, whatever their arguments. */
+    private static final Map<Class<?>, Set<String>> NAMES = new ConcurrentHashMap<>();
     /** Per class: getTravelSpeedBonus as a direct handle, or MISSING. Called for many fleets a frame. */
     private static final Map<Class<?>, Object> TRAVEL_BONUS = new ConcurrentHashMap<>();
 
     private Reflect() {}
 
-    /** True when the object has a public method without arguments by that name. */
+    /** True when the object has a public method WITHOUT arguments by that name. */
     static boolean has(Object target, String name) {
-        return target != null && method(target.getClass(), name) != MISSING;
+        return target != null && hasNoArg(target.getClass(), name);
+    }
+
+    /** True when the class has a public method without arguments by that name. */
+    static boolean hasNoArg(Class<?> type, String name) {
+        return method(type, name) != MISSING;
+    }
+
+    /** True when the class has a public method by that name, with any arguments. */
+    static boolean hasNamed(Class<?> type, String name) {
+        return NAMES.computeIfAbsent(type, Reflect::publicNames).contains(name);
+    }
+
+    private static Set<String> publicNames(Class<?> type) {
+        Set<String> names = new HashSet<>();
+        try {
+            for (Object m : (Object[]) GET_METHODS.invoke(type)) names.add((String) METHOD_NAME.invoke(m));
+        } catch (Throwable t) {
+            // A class the game will not let us open: no names.
+        }
+        return names;
     }
 
     /** Calls a public method without arguments, or returns null if the object has none by that name. */
