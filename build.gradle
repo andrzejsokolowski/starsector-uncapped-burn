@@ -30,6 +30,8 @@ def gameJars = fileTree(dir: "${starsectorPath}/starsector-core", include: '*.ja
 
 dependencies {
     compileOnly gameJars
+    // LunaLib is optional: only LunaBridge names it, and it is loaded only when LunaLib is enabled.
+    compileOnly fileTree(dir: "${starsectorPath}/mods", include: '**/jars/LunaLib.jar')
     selftestImplementation gameJars
     selftestImplementation files(sourceSets.main.output)
 }
@@ -135,10 +137,25 @@ tasks.register('checkReleaseFiles') {
             }
         }
         if (!file('icon.png').isFile()) problems << 'icon.png is missing'
+        file('data/config/LunaSettings.csv').readLines('UTF-8').eachWithIndex { line, i ->
+            if (line.contains('%')) problems << "LunaSettings.csv line ${i + 1} contains % (crashes LunaLib)"
+        }
+        def luna = new groovy.json.JsonSlurper().parse(file('data/config/LunaSettingsConfig.json'))
+        if (!luna.containsKey('uncapped_burn')) problems << 'LunaLib icon is not keyed by the mod id'
+        luna.each { modId, config -> if (!file(config.iconPath).isFile()) problems << "LunaLib icon missing: ${config.iconPath}" }
+        // Only LunaBridge may name LunaLib, or the mod would need it.
+        sourceSets.main.output.classesDirs.each { dir ->
+            fileTree(dir: dir, include: '**/*.class').each { f ->
+                if (f.name != 'LunaBridge.class' && new String(f.bytes, 'ISO-8859-1').contains('lunalib/'))
+                    problems << "${f.name} names LunaLib (only LunaBridge may)"
+            }
+        }
         if (problems) throw new GradleException("Release files are not ready:\n  " + problems.join('\n  '))
         logger.lifecycle('Release files verified')
     }
 }
+
+tasks.named('checkReleaseFiles') { dependsOn tasks.named('classes') }
 
 tasks.named('check') {
     dependsOn tasks.named('checkNoForbiddenApis'), tasks.named('checkBurn'),
@@ -149,7 +166,7 @@ tasks.named('check') {
 def releaseFiles = copySpec {
     from(projectDir) {
         include 'mod_info.json', 'uncapped_burn.version', 'icon.png', 'LICENSE'
-        include 'data/**', 'jars/UncappedBurn.jar'
+        include 'data/**', 'graphics/**', 'jars/UncappedBurn.jar'
     }
 }
 

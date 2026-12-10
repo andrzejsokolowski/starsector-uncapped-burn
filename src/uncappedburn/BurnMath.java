@@ -31,14 +31,27 @@ final class BurnMath {
     }
 
     /**
-     * How much the game's top speed (worked out from burn 20 at most) must be multiplied by to give the
-     * top speed of this burn level. 1 at burn 20 or below.
+     * The burn level a fleet moves at under the settings, from its burn without the cut: times the burn
+     * level multiplier, then no higher than the top burn level (0 = no limit), then each level above 20
+     * worth speedPast20 of a level. Burn 0 stays 0 (the game then uses its own crawl speed).
      */
-    static float travelSpeedMult(float burn, float speedPerBurn, float baseSpeed) {
-        if (burn <= VANILLA_CAP) return 1f;
-        float capped = VANILLA_CAP * speedPerBurn + baseSpeed;
-        if (capped <= 0f) return 1f;
-        return (burn * speedPerBurn + baseSpeed) / capped;
+    static float movingBurn(float burn, float burnMult, float speedPast20, int maxBurn) {
+        if (burn <= 0f) return burn;
+        float b = burn * burnMult;
+        if (maxBurn > 0 && b > maxBurn) b = maxBurn;
+        if (b > VANILLA_CAP) b = VANILLA_CAP + (b - VANILLA_CAP) * speedPast20;
+        return b;
+    }
+
+    /**
+     * How much the game's top speed must be multiplied by so the fleet moves at movingBurn. The game moves
+     * a fleet at its burn cut to 20 (at least 1). 1 when nothing changes or the game uses its crawl speed.
+     */
+    static float travelSpeedMult(float gameBurn, float movingBurn, float speedPerBurn, float baseSpeed) {
+        if (gameBurn <= 0f) return 1f;
+        float game = Math.max(1f, Math.min(gameBurn, VANILLA_CAP)) * speedPerBurn + baseSpeed;
+        if (game <= 0f) return 1f;
+        return (Math.max(1f, movingBurn) * speedPerBurn + baseSpeed) / game;
     }
 
     /**

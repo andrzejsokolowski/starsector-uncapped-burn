@@ -59,3 +59,12 @@ The decompiled game is in the workspace at `tools/decompiler/out/starsector-core
   in `BarLaps`. The game draws its HUD before this hook, so text set there would never show; that is why
   fuel is fixed through the stat and not the label.
 - Storms still push only up to burn 30 (`maxStormStrikeBurn`, unchanged).
+- Settings (1.1.0, LunaLib optional, author's request 2026-12-10, "All three" multipliers): `Settings`
+  reads `data/config/LunaSettings.csv` through `LunaBridge` (the only class that names LunaLib; build check)
+  at application load, game load and on every change. `ucb_player` / `ucb_others` switch fleets on (off: the
+  game's own speed; the player's fuel rule follows `ucb_player`). For fleets switched on,
+  `BurnMath.movingBurn`: real burn x `ucb_burnMult`, then at most `ucb_maxBurn` (0 = no limit), then each
+  level above 20 worth `ucb_speedPast20`. The commander bonus = that speed / the game's capped speed, so it
+  can be below 1 too. The HUD burn number is measured from speed and `speedPerBurnLevel` is cached at game
+  load (`StarfarerSettings`, `setFloat` does not reach it), so "speed" and "burn" cannot be shown apart: the
+  number always shows the moving burn. No `%` in LunaSettings.csv (build check).

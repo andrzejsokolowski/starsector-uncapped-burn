@@ -55,14 +55,44 @@ public final class BurnCheck {
     }
 
     private static void travelSpeed() {
-        same(BurnMath.travelSpeedMult(20, 20, 0), 1f, "burn 20 needs no change");
-        same(BurnMath.travelSpeedMult(12, 20, 0), 1f, "below 20 needs no change");
-        same(BurnMath.travelSpeedMult(26, 20, 0), 1.3f, "burn 26 is 1.3x the burn-20 speed");
-        same(BurnMath.travelSpeedMult(40, 20, 0), 2f, "burn 40 is twice the burn-20 speed");
+        // Default settings: move at the real burn.
+        same(mult(20, 1, 1, 0), 1f, "burn 20 needs no change");
+        same(mult(12, 1, 1, 0), 1f, "below 20 needs no change");
+        same(mult(26, 1, 1, 0), 1.3f, "burn 26 is 1.3x the burn-20 speed");
+        same(mult(40, 1, 1, 0), 2f, "burn 40 is twice the burn-20 speed");
         // The game's top speed: burn capped at 20, times speed per burn, plus base, times the bonus.
         float burn = 33;
         float gameSpeed = Math.min(burn, 20) * 20 + 10;
-        same(gameSpeed * BurnMath.travelSpeedMult(burn, 20, 10), burn * 20 + 10, "with a base speed too");
+        same(gameSpeed * BurnMath.travelSpeedMult(burn, burn, 20, 10), burn * 20 + 10, "with a base speed too");
+
+        // Burn level multiplier: every burn level, below 20 too.
+        same(BurnMath.movingBurn(20, 1.5f, 1, 0), 30, "x1.5: burn 20 becomes 30");
+        same(BurnMath.movingBurn(10, 1.5f, 1, 0), 15, "x1.5: burn 10 becomes 15");
+        same(mult(10, 1.5f, 1, 0), 1.5f, "x1.5 speeds up a burn 10 fleet too");
+        same(mult(10, 0.5f, 1, 0), 0.5f, "x0.5 slows fleets down");
+        same(BurnMath.movingBurn(1, 0.1f, 1, 0), 0.1f, "x0.1 on burn 1 is 0.1 ...");
+        same(mult(1, 0.1f, 1, 0), 1f, "... but a moving fleet keeps at least burn 1, as in the game");
+        same(BurnMath.movingBurn(0, 2, 1, 0), 0, "burn 0 stays 0");
+        same(mult(0, 2, 1, 0), 1f, "burn 0 leaves the game's crawl speed alone");
+
+        // Speed past 20: what each level above 20 is worth.
+        same(BurnMath.movingBurn(26, 1, 0.5f, 0), 23, "x0.5 past 20: burn 26 moves like 23");
+        same(BurnMath.movingBurn(26, 1, 0, 0), 20, "x0 past 20: never faster than 20");
+        same(BurnMath.movingBurn(18, 1, 0.5f, 0), 18, "it does nothing below 20");
+        same(BurnMath.movingBurn(26, 1, 2, 0), 32, "x2 past 20: burn 26 moves like 32");
+
+        // Top burn level.
+        same(BurnMath.movingBurn(45, 1, 1, 30), 30, "top 30: burn 45 moves at 30");
+        same(BurnMath.movingBurn(25, 1, 1, 30), 25, "top 30: burn 25 is not touched");
+        same(BurnMath.movingBurn(18, 1, 1, 15), 15, "top 15 also slows fleets below 20");
+        same(BurnMath.movingBurn(45, 1, 1, 0), 45, "top 0: no limit");
+
+        // All three, in order: multiplier, then top, then past-20 worth.
+        same(BurnMath.movingBurn(20, 2, 0.5f, 30), 25, "x2 (40), top 30, past 20 at half: 25");
+    }
+
+    private static float mult(float burn, float burnMult, float speedPast20, int maxBurn) {
+        return BurnMath.travelSpeedMult(burn, BurnMath.movingBurn(burn, burnMult, speedPast20, maxBurn), 20, 0);
     }
 
     private static void fuel() {

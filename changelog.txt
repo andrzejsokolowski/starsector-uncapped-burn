@@ -1,3 +1,7 @@
+Version 1.1.0 (2026-12-10)
+- New settings with LunaLib (optional): switch the mod on or off for your fleet and for other fleets.
+- New settings: burn level multiplier, speed past burn 20 (what each level above 20 is worth) and a top burn level.
+
 Version 1.0.0 (2026-12-10)
 - No changes in play since 0.1.1.
 

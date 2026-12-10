@@ -79,15 +79,16 @@ final class BurnUncapper implements EveryFrameScript {
             float base = settings.getBaseTravelSpeed();
             CampaignFleetAPI player = sector.getPlayerFleet();
             if (amount > 0f) {
+                boolean others = Settings.others;
                 for (LocationAPI location : sector.getAllLocations()) {
                     for (CampaignFleetAPI fleet : location.getFleets()) {
-                        if (fleet != player) updateSafely(fleet, perBurn, base);
+                        if (fleet != player) updateSafely(fleet, others, perBurn, base);
                     }
                 }
                 dropStale();
             }
-            if (player != null) update(player, perBurn, base);
-            updateFuel(player);
+            if (player != null) update(player, Settings.player, perBurn, base);
+            updateFuel(Settings.player ? player : null);
         } catch (Throwable t) {
             stopped = true;
             LOG.error("Uncapped Burn stopped: fleets keep the game's burn 20 limit", t);
@@ -95,25 +96,27 @@ final class BurnUncapper implements EveryFrameScript {
         }
     }
 
-    private void updateSafely(CampaignFleetAPI fleet, float perBurn, float base) {
+    private void updateSafely(CampaignFleetAPI fleet, boolean on, float perBurn, float base) {
         try {
-            update(fleet, perBurn, base);
+            update(fleet, on, perBurn, base);
         } catch (RuntimeException e) {
             // One odd fleet (from another mod, say) must not stop the mod for everyone.
             if (fleetErrors++ < 5) LOG.warn("Uncapped Burn skipped fleet " + fleet.getName(), e);
         }
     }
 
-    private void update(CampaignFleetAPI fleet, float perBurn, float base) {
+    /** @param on whether the settings let this fleet go past 20 (off: the game's own speed) */
+    private void update(CampaignFleetAPI fleet, boolean on, float perBurn, float base) {
         PersonAPI commander = fleet.getCommander();
         if (commander == null) return;
         float mult = 1f;
-        if (fleet.isAlive() && fleet.getNumMembersFast() > 0) {
+        if (on && fleet.isAlive() && fleet.getNumMembersFast() > 0) {
             float slowest = fleet.getFleetData().getMinBurnLevel();
             float burn = BurnMath.uncappedBurn(slowest, fleet.getStats().getFleetwideMaxBurnMod());
-            mult = BurnMath.travelSpeedMult(burn, perBurn, base);
+            float moving = BurnMath.movingBurn(burn, Settings.burnMult, Settings.speedPast20, Settings.maxBurn);
+            mult = BurnMath.travelSpeedMult(burn, moving, perBurn, base);
         }
-        if (mult > 1f) {
+        if (Math.abs(mult - 1f) > 1e-4f) {
             StatBonus bonus = Reflect.travelSpeedBonus(commander.getStats());
             if (bonus == null) {
                 if (!noBonusLogged) {
