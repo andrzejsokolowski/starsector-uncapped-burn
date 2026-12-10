@@ -1,3 +1,6 @@
+Version 1.0.0 (2026-12-10)
+- No changes in play since 0.1.1.
+
 Version 0.1.1 (2026-12-10)
 - Fixed: the burn bar did not change color past burn 20.
 
