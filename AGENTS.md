@@ -1,0 +1,56 @@
+# Uncapped Burn
+
+These instructions apply to this repository, including when it is opened without the parent mod workspace.
+The workspace `AGENTS.md` one folder up still governs releases, packaging, Git identity and communication.
+
+## Venolio
+
+Tasks, history and test lists: the **Uncapped Burn board** in the author's Venolio app (space Local files,
+page Starsector mods), database `0b7a0a82-715d-4f03-a1cd-8c69e2a946e2`. Ticket ids start with UCB. The
+first ticket, "Uncapped Burn 0.1.0: burn past 20, full fuel per distance, burn bar laps", holds the
+author's request and decisions. Update the board during the work. Venolio shows no ticket numbers, so find
+a ticket by its title. The Venolio tools (`mcp__venolio__*`) are deferred: load them with ToolSearch first.
+
+## What it is
+
+Fleets can go past burn 20. id `uncapped_burn`, package `uncappedburn`, staging folder `UncappedBurn`, no
+dependencies, plain Java 17, utility mod (nothing is saved).
+
+Decisions (author, 2026-12-10, on the first ticket):
+
+- Every fleet goes faster, not only the player's.
+- Fuel is paid per distance at any speed ("agnostic to burn speed").
+- Bar laps: 21-40 light blue, 41-60 red, 61-80 crimson, 81-100 deep purple; the bar stops at 100.
+
+## Build
+
+`./gradlew releaseZip` compiles against the game (`starsectorPath` in gradle.properties), runs the checks
+and writes `UncappedBurn.zip`. `checkNoForbiddenApis` fails the build on java.io, java.nio.file,
+java.lang.reflect, or any named game class outside `api` (none is allowed). `checkBurn` runs
+`test/src/.../BurnCheck` (burn, fuel and bar math).
+
+## How it works (read from the decompiled 0.98.5a-RC10 game, 2026-12-10)
+
+The decompiled game is in the workspace at `tools/decompiler/out/starsector-core/starfarer_obf`.
+
+- The cap: `FleetData.getBurnLevel()` = slowest ship's burn through `getFleetwideMaxBurnMod()`, rounded,
+  then `if (burn > 20) burn = 20`. Hard-coded, not a setting.
+- `FleetData.getTravelSpeed()` = burn x `speedPerBurnLevel` + `baseTravelSpeed`, then
+  `commander.getStats().getTravelSpeedBonus().computeEffective(...)`. That bonus (on `CharacterStats`, not in
+  the API) is applied after the cap and nothing in the game changes it. `BurnUncapper` sets it to
+  (uncapped burn speed / burn-20 speed) on every fleet's commander above 20, through a method handle
+  (`Reflect.travelSpeedBonus`). Movement, acceleration (scaled from travel speed), the burn number and the
+  bar's top level all follow.
+- Fuel: `LogisticsModule.advance` charges per distance times `fuel_use_not_shown_on_map_mult`, but above
+  burn-20 speed multiplies the charge by (burn-20 speed / speed). The HUD fuel-per-day line does the same
+  with the same stat. `BurnUncapper` multiplies that stat on the player fleet by (speed / burn-20 speed), so
+  both follow distance. Only the player fleet pays fuel in the game (`!isAIMode()`).
+- Saves: both changes sit on saved objects, so `beforeGameSave` takes them all off; the next frame puts
+  them back. The script and the bar listener are transient.
+- Bar: `BurnBarOverlay` (a `CampaignUIRenderingListener`, above UI and below tooltips) finds the fuel and
+  burn display in `CampaignState.getCore()` by methods `getCurrBurnLabel` + `getFuelUse`, its bar by
+  `setMaxLevel` + `addIndicator`, the 20 segments by `setShowBonus`, and repaints segments in the game's
+  own slanted shape and lit / within-reach style. The shown burn is read from the box label. Lap logic is
+  in `BarLaps`. The game draws its HUD before this hook, so text set there would never show; that is why
+  fuel is fixed through the stat and not the label.
+- Storms still push only up to burn 30 (`maxStormStrikeBurn`, unchanged).

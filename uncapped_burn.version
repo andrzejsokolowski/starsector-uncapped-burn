@@ -1,0 +1,12 @@
+{
+	"masterVersionFile":"https://raw.githubusercontent.com/andrzejsokolowski/starsector-uncapped-burn/main/uncapped_burn.version",
+	"changelogURL":"https://raw.githubusercontent.com/andrzejsokolowski/starsector-uncapped-burn/main/changelog.txt",
+	"modName":"Uncapped Burn",
+	"modVersion": {
+		"major":0,
+		"minor":1,
+		"patch":0
+	},
+	"starsectorVersion":"0.98.5a-RC10",
+	"directDownloadURL":"https://github.com/andrzejsokolowski/starsector-uncapped-burn/releases/latest/download/UncappedBurn.zip"
+}
