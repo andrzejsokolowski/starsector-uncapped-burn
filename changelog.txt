@@ -1,3 +1,6 @@
+Version 1.1.1 (2026-12-11)
+- Fixed: the burn bar colors past burn 20 went back to yellow after dragging a ship or cargo, until the game was reloaded.
+
 Version 1.1.0 (2026-12-10)
 - New settings with LunaLib (optional): switch the mod on or off for your fleet and for other fleets.
 - New settings: burn level multiplier, speed past burn 20 (what each level above 20 is worth) and a top burn level.

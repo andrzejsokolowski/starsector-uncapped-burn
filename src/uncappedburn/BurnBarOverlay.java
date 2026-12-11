@@ -1,13 +1,16 @@
 package uncappedburn;
 
 import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.BaseCustomUIPanelPlugin;
 import com.fs.starfarer.api.campaign.CampaignFleetAPI;
 import com.fs.starfarer.api.campaign.CampaignUIAPI;
 import com.fs.starfarer.api.campaign.listeners.CampaignUIRenderingListener;
 import com.fs.starfarer.api.combat.ViewportAPI;
+import com.fs.starfarer.api.ui.CustomPanelAPI;
 import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.ui.PositionAPI;
 import com.fs.starfarer.api.ui.UIComponentAPI;
+import com.fs.starfarer.api.ui.UIPanelAPI;
 import com.fs.starfarer.api.util.Misc;
 import org.apache.log4j.Logger;
 import org.lwjgl.opengl.GL11;
@@ -17,12 +20,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Draws the burn bar's laps past burn 20 over the game's own bar (bottom left of the campaign screen).
+ * Paints the burn bar's laps past burn 20 over the game's own bar (bottom left of the campaign screen).
  *
  * The game's bar has 20 segments in one fixed color. This finds that bar by its method names
- * (getCurrBurnLabel, setMaxLevel, setShowBonus: these survive game updates, class names do not) and,
- * above burn 20, paints the segments again in the same shape and style as the game does, in the lap's
- * color. It draws right after the game's screen and below tooltips, every frame.
+ * (getCurrBurnLabel, setMaxLevel, isShowBonus: these survive game updates, class names do not) and
+ * puts a painter inside the game's fuel and burn display: an empty 0 x 0 panel whose plugin draws after
+ * the display's own parts, every time the display is drawn. Above burn 20 it paints the segments again
+ * in the same shape and style as the game does, in the lap's color.
+ *
+ * Why inside the display (1.1.1): 1.1.0 drew from the CampaignUIRenderingListener layer, which the game
+ * draws after its screen only until something in the screen calls bringToTop. That call climbs every
+ * parent, so dragging a ship in the fleet screen or a cargo stack moved the whole screen above that
+ * layer for the rest of the session, and the game's bar was drawn over the colors. The listener now
+ * only finds the bar and keeps the painter in place; the painter draws with the display's own fade.
  */
 final class BurnBarOverlay implements CampaignUIRenderingListener {
 
@@ -45,14 +55,17 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
     private static final int RETRY_FRAMES = 60;
     private static final int MAX_SEARCH_NODES = 4000;
 
-    private boolean stopped;
+    private volatile boolean stopped;
     private boolean foundLogged;
     private boolean missLogged;
+    private boolean attachLogged;
     private boolean drawLogged;
     private Object core;
     private UIComponentAPI widget;
     private List<UIComponentAPI> segments;
     private int retryIn;
+    /** The painter panel inside the current display. */
+    private CustomPanelAPI painterPanel;
 
     @Override
     public void renderInUICoordsBelowUI(ViewportAPI viewport) {}
@@ -64,23 +77,58 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
     public void renderInUICoordsAboveUIBelowTooltips(ViewportAPI viewport) {
         if (stopped) return;
         try {
-            draw();
+            keepPainterInPlace();
         } catch (Throwable t) {
-            stopped = true;
-            LOG.error("Uncapped Burn: burn bar colors turned off, the game's own bar stays", t);
+            stop(t);
         }
     }
 
-    private void draw() {
-        CampaignUIAPI ui = Global.getSector().getCampaignUI();
-        CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
-        if (ui == null || fleet == null || ui.isShowingDialog() || ui.isShowingMenu()) return;
-        if (!findBar(ui)) return;
+    private void stop(Throwable t) {
+        stopped = true;
+        LOG.error("Uncapped Burn: burn bar colors turned off, the game's own bar stays", t);
+    }
 
-        int burn = shownBurn(fleet);
+    /** Finds the bar and makes sure the painter sits inside its display. Cheap once it does. */
+    private void keepPainterInPlace() {
+        CampaignUIAPI ui = Global.getSector().getCampaignUI();
+        if (ui == null || !findBar(ui)) return;
+        if (painterPanel != null && painterPanel.getParent() == widget) return;
+        if (!(widget instanceof UIPanelAPI)) return;
+        CustomPanelAPI panel = Global.getSettings().createCustom(0f, 0f, new Painter(widget, segments));
+        ((UIPanelAPI) widget).addComponent(panel).inBL(0f, 0f);
+        painterPanel = panel;
+        if (!attachLogged) {
+            attachLogged = true;
+            LOG.info("Uncapped Burn: painter placed inside the fuel and burn display");
+        }
+    }
+
+    /** Draws after the display's own parts, with the display's fade. One per display. */
+    private final class Painter extends BaseCustomUIPanelPlugin {
+        private final UIComponentAPI display;
+        private final List<UIComponentAPI> bar;
+
+        Painter(UIComponentAPI display, List<UIComponentAPI> bar) {
+            this.display = display;
+            this.bar = bar;
+        }
+
+        @Override
+        public void render(float alphaMult) {
+            if (stopped) return;
+            try {
+                paint(display, bar, alphaMult);
+            } catch (Throwable t) {
+                stop(t);
+            }
+        }
+    }
+
+    private void paint(UIComponentAPI display, List<UIComponentAPI> bar, float alpha) {
+        CampaignFleetAPI fleet = Global.getSector().getPlayerFleet();
+        if (fleet == null || alpha <= 0.01f) return;
+        int burn = shownBurn(display, fleet);
         if (burn <= BarLaps.SEGMENTS) return;
-        float alpha = opacity();
-        if (alpha <= 0.01f) return;
 
         float perBurn = Global.getSettings().getSpeedPerBurnLevel();
         float base = Global.getSettings().getBaseTravelSpeed();
@@ -94,8 +142,8 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
         if (layout == null) return;
         if (!drawLogged) {
             drawLogged = true;
-            PositionAPI first = segments.get(0).getPosition();
-            LOG.info("Uncapped Burn: drawing the burn bar past 20 (burn " + burn + ", top " + top + ", opacity "
+            PositionAPI first = bar.get(0).getPosition();
+            LOG.info("Uncapped Burn: drawing the burn bar past 20 (burn " + burn + ", top " + top + ", fade "
                     + alpha + ", first segment at " + first.getX() + "," + first.getY() + ")");
         }
 
@@ -104,7 +152,7 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
         for (int i = 0; i < BarLaps.SEGMENTS; i++) {
             BarLaps.Segment s = layout[i];
             if (s.kind == BarLaps.VANILLA) continue;
-            PositionAPI p = segments.get(i).getPosition();
+            PositionAPI p = bar.get(i).getPosition();
             Shape shape = new Shape(p.getX(), p.getY(), p.getWidth(), p.getHeight(), i == 0, i == BarLaps.SEGMENTS - 1);
             Color color = LAP_COLORS[s.lap];
             if (s.kind == BarLaps.LIT) {
@@ -117,8 +165,8 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
     }
 
     /** The number in the box left of the bar (the game evens it out over a few frames). */
-    private int shownBurn(CampaignFleetAPI fleet) {
-        Object label = Reflect.call(widget, "getCurrBurnLabel");
+    private static int shownBurn(UIComponentAPI display, CampaignFleetAPI fleet) {
+        Object label = Reflect.call(display, "getCurrBurnLabel");
         if (label instanceof LabelAPI) {
             String text = ((LabelAPI) label).getText();
             if (text != null) {
@@ -130,18 +178,6 @@ final class BurnBarOverlay implements CampaignUIRenderingListener {
             }
         }
         return Math.round(Misc.getFractionalBurnLevelForSpeed(fleet.getVelocity().length()));
-    }
-
-    /** The bar's own fade: the widget's opacity times its parents', up to the core screen. */
-    private float opacity() {
-        float alpha = 1f;
-        UIComponentAPI c = widget;
-        for (int depth = 0; c != null && depth < 40; depth++) {
-            alpha *= c.getOpacity();
-            if (c == core) break;
-            c = c.getParent();
-        }
-        return alpha;
     }
 
     // --- finding the game's bar -------------------------------------------------------------------

@@ -170,6 +170,10 @@ public final class BurnCheck {
         check(!BarFinder.isSegment(bar) && !BarFinder.isBurnDisplay(bar), "the bar is not a segment or the display");
         check(!Reflect.hasNoArg(segment, "setShowBonus") && Reflect.hasNamed(segment, "setShowBonus"),
                 "a method with an argument is found by name only (the 0.1.0 bug)");
+        check(com.fs.starfarer.api.ui.UIPanelAPI.class.isAssignableFrom(display),
+                "the display is a panel, so the painter can be put inside it (1.1.1)");
+        check(com.fs.starfarer.api.ui.UIComponentAPI.class.isAssignableFrom(segment),
+                "each segment has a position on screen");
     }
 
     private static Class<?> gameClass(String name) {

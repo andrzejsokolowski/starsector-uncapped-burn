@@ -47,7 +47,14 @@ The decompiled game is in the workspace at `tools/decompiler/out/starsector-core
   both follow distance. Only the player fleet pays fuel in the game (`!isAIMode()`).
 - Saves: both changes sit on saved objects, so `beforeGameSave` takes them all off; the next frame puts
   them back. The script and the bar listener are transient.
-- Bar: `BurnBarOverlay` (a `CampaignUIRenderingListener`, above UI and below tooltips) uses `BarFinder` to
+- Bar drawing (1.1.1): the colors are drawn by a `Painter` (a 0 x 0 `CustomPanelAPI` with a
+  `BaseCustomUIPanelPlugin`) added inside the game's fuel and burn display, so they draw right after the
+  bar, with the display's fade. The listener only finds the bar and keeps the painter in place. Do NOT
+  draw from `renderInUICoordsAboveUIBelowTooltips` itself: `interfacenew.bringToTop` climbs every parent,
+  so the fleet screen's ship drag (`coreui.f`) and the cargo drag (`campaign.ui.trade`) call it every frame
+  and move `CampaignState.core` above the `belowTooltips` layer for the rest of the session (only a reload
+  or a core rebuild puts the layer back on top). 1.1.0 drew there and the colors went yellow mid-game.
+- Bar finding: `BurnBarOverlay` (a `CampaignUIRenderingListener`, above UI and below tooltips) uses `BarFinder` to
   find the fuel and burn display in `CampaignState.getCore()` (no-argument methods `getCurrBurnLabel` +
   `getFuelUse`), its bar (methods named `setMaxLevel` + `addIndicator` + `setBonus`, any arguments) and the
   20 segments (no-argument `isShowBonus` + `getBaseColor`), and repaints segments in the game's own slanted
