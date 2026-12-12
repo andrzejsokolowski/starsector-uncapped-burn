@@ -47,6 +47,13 @@ The decompiled game is in the workspace at `tools/decompiler/out/starsector-core
   both follow distance. Only the player fleet pays fuel in the game (`!isAIMode()`).
 - Saves: both changes sit on saved objects, so `beforeGameSave` takes them all off; the next frame puts
   them back. The script and the bar listener are transient.
+- Cost (1.1.2): a Flight Recorder profile of the author's 260-mod game (2026-12-12) put 1.1.1 at 9% of the
+  main thread: every frame it walked every location's `getFleets()` (a class-keyed lookup in the game's
+  repository, slow) and every fleet's `getMinBurnLevel()` (walks all ships). Now the player fleet is
+  updated every frame and the others once per `BurnMath.REFRESH_SECONDS` (0.25 s of game time): one
+  round collects every fleet, then `BurnMath.sliceSize` fleets are updated per frame; a fleet keeps its
+  last multiplier between updates. `dropStale` runs once per round. After `clear()` (save) the next
+  running frame updates every fleet at once. Keep anything new out of the per-frame path.
 - Bar drawing (1.1.1): the colors are drawn by a `Painter` (a 0 x 0 `CustomPanelAPI` with a
   `BaseCustomUIPanelPlugin`) added inside the game's fuel and burn display, so they draw right after the
   bar, with the display's fade. The listener only finds the bar and keeps the painter in place. Do NOT

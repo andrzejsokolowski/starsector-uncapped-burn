@@ -1,3 +1,6 @@
+Version 1.1.2 (2026-12-12)
+- Less lag: other fleets' speed past burn 20 is now updated four times per second of game time, a few fleets each frame, instead of every fleet on every frame. Your own fleet still updates every frame.
+
 Version 1.1.1 (2026-12-11)
 - Fixed: the burn bar colors past burn 20 went back to yellow after dragging a ship or cargo, until the game was reloaded.
 

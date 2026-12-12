@@ -11,6 +11,13 @@ final class BurnMath {
     /** The game never lets a fleet's own burn level go past this. */
     static final float VANILLA_CAP = 20f;
 
+    /**
+     * Every fleet but the player's is updated once per this many seconds of game time, a few fleets per
+     * frame. A fleet's burn changes only when its ships, abilities or terrain change it, so updating all of
+     * them on every frame cost about 9% of a heavily modded game's frame time (profile, 2026-12-12).
+     */
+    static final float REFRESH_SECONDS = 0.25f;
+
     private BurnMath() {}
 
     /**
@@ -61,5 +68,16 @@ final class BurnMath {
     static float fuelMult(float speed, float speedAtCap) {
         if (speedAtCap <= 0f || speed <= speedAtCap) return 1f;
         return speed / speedAtCap;
+    }
+
+    /**
+     * How many fleets of a round of {@code total} to update in a frame of {@code amount} seconds, so that
+     * one round takes {@code refreshSeconds}. At least one while the game runs; none while it is paused.
+     */
+    static int sliceSize(int total, float amount, float refreshSeconds) {
+        if (total <= 0 || amount <= 0f) return 0;
+        if (refreshSeconds <= 0f || amount >= refreshSeconds) return total;
+        // The small margin keeps float noise (1/60f is not exact) from adding a fleet to every slice.
+        return Math.max(1, Math.min(total, (int) Math.ceil(total * (double) amount / refreshSeconds - 1e-4)));
     }
 }

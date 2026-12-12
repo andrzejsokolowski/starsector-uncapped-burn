@@ -15,6 +15,7 @@ public final class BurnCheck {
         uncappedBurn();
         travelSpeed();
         fuel();
+        rounds();
         laps();
         finderOnGameClasses();
         finderOnScreenTree();
@@ -108,6 +109,35 @@ public final class BurnCheck {
             float byDistance = perLy * speed * seconds / unitsPerLy;
             same(charged, byDistance, "fuel follows distance at speed " + speed);
         }
+    }
+
+    /** Other fleets are updated a slice per frame; one round over all of them takes REFRESH_SECONDS. */
+    private static void rounds() {
+        float r = BurnMath.REFRESH_SECONDS;
+        check(BurnMath.sliceSize(600, 0f, r) == 0, "paused: no fleet is updated");
+        check(BurnMath.sliceSize(0, 1 / 60f, r) == 0, "no fleets: nothing to do");
+        check(BurnMath.sliceSize(3, 1 / 60f, r) == 1, "a few fleets: at least one per frame");
+        check(BurnMath.sliceSize(600, 1f, r) == 600, "a frame longer than a round updates every fleet");
+        for (int fps : new int[]{30, 60, 144}) {
+            for (int total : new int[]{1, 37, 600, 2500}) {
+                float frame = 1f / fps;
+                int done = 0;
+                int frames = 0;
+                while (done < total && frames < 10_000) {
+                    done += BurnMath.sliceSize(total, frame, r);
+                    frames++;
+                }
+                float seconds = frames * frame;
+                check(done >= total && seconds <= r + frame + 1e-4f,
+                        total + " fleets at " + fps + " fps: every fleet updated within one round (" + seconds + " s)");
+                int slice = BurnMath.sliceSize(total, frame, r);
+                check(slice <= total * frame / r + 1,
+                        total + " fleets at " + fps + " fps: a frame updates only its share of the round (" + slice + ")");
+            }
+        }
+        // At 3x time speed a frame holds 3x the game time, so the round still takes 0.25 s of game time.
+        check(BurnMath.sliceSize(600, 1 / 60f, r) == 40, "600 fleets at 60 fps: 40 per frame, 15 frames a round");
+        check(BurnMath.sliceSize(600, 3 / 60f, r) == 120, "at 3x time speed: 120 per frame, the same game time a round");
     }
 
     private static void laps() {

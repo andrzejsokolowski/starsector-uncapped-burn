@@ -32,6 +32,11 @@ import java.util.Map;
  * the charge and the line follow distance. Other modifiers on it (slipstreams: half fuel) stay.
  *
  * Both changes are taken off before every save, so saves never hold them and the mod can be removed.
+ *
+ * Cost: the player's fleet is updated every frame. Every other fleet is updated once per
+ * BurnMath.REFRESH_SECONDS of game time, a slice of them each frame: working out a fleet's burn walks all
+ * its ships, and finding every fleet walks every star system. Between updates a fleet keeps its last
+ * multiplier. After a save took everything off, the next frame updates every fleet at once.
  */
 final class BurnUncapper implements EveryFrameScript {
 
@@ -45,6 +50,11 @@ final class BurnUncapper implements EveryFrameScript {
     private final Map<PersonAPI, CampaignFleetAPI> boosted = new IdentityHashMap<>();
     /** The fleet whose fuel stat carries this mod's multiplier. */
     private CampaignFleetAPI fuelFleet;
+    /** This round's fleets (all locations); a slice is updated each frame, from nextInRound on. */
+    private final List<CampaignFleetAPI> round = new ArrayList<>();
+    private int nextInRound;
+    /** Update every fleet on the next running frame: the first one, and the one after a save. */
+    private boolean updateAll = true;
     private boolean stopped;
     private boolean noBonusLogged;
     private int fleetErrors;
@@ -78,21 +88,33 @@ final class BurnUncapper implements EveryFrameScript {
             float perBurn = settings.getSpeedPerBurnLevel();
             float base = settings.getBaseTravelSpeed();
             CampaignFleetAPI player = sector.getPlayerFleet();
-            if (amount > 0f) {
-                boolean others = Settings.others;
-                for (LocationAPI location : sector.getAllLocations()) {
-                    for (CampaignFleetAPI fleet : location.getFleets()) {
-                        if (fleet != player) updateSafely(fleet, others, perBurn, base);
-                    }
-                }
-                dropStale();
-            }
+            if (amount > 0f) updateOthers(sector, player, amount, perBurn, base);
             if (player != null) update(player, Settings.player, perBurn, base);
             updateFuel(Settings.player ? player : null);
         } catch (Throwable t) {
             stopped = true;
             LOG.error("Uncapped Burn stopped: fleets keep the game's burn 20 limit", t);
             clear();
+        }
+    }
+
+    /** Updates this frame's slice of the other fleets, starting a new round when the last one is done. */
+    private void updateOthers(SectorAPI sector, CampaignFleetAPI player, float amount, float perBurn, float base) {
+        boolean all = updateAll;
+        if (all || nextInRound >= round.size()) {
+            updateAll = false;
+            dropStale();
+            round.clear();
+            nextInRound = 0;
+            for (LocationAPI location : sector.getAllLocations()) round.addAll(location.getFleets());
+        }
+        int count = all ? round.size() : BurnMath.sliceSize(round.size(), amount, BurnMath.REFRESH_SECONDS);
+        int end = Math.min(round.size(), nextInRound + count);
+        boolean others = Settings.others;
+        while (nextInRound < end) {
+            CampaignFleetAPI fleet = round.get(nextInRound);
+            round.set(nextInRound++, null); // a fleet that despawns is not held until the round ends
+            if (fleet != player) updateSafely(fleet, others, perBurn, base);
         }
     }
 
@@ -178,6 +200,7 @@ final class BurnUncapper implements EveryFrameScript {
     }
 
     private void clear() {
+        updateAll = true;
         for (PersonAPI person : new ArrayList<>(boosted.keySet())) {
             try {
                 takeOff(person);
