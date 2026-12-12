@@ -16,6 +16,7 @@ public final class BurnCheck {
         travelSpeed();
         fuel();
         rounds();
+        otherFleetsOffByDefault();
         laps();
         finderOnGameClasses();
         finderOnScreenTree();
@@ -267,6 +268,25 @@ public final class BurnCheck {
         boolean ok = layout != null;
         for (int i = from; ok && i <= to; i++) ok = layout[i].kind == kind && layout[i].lap == lap;
         check(ok, what);
+    }
+
+    /** "Other fleets" is off unless the player switches it on (author, 2026-12-12), with or without LunaLib. */
+    private static void otherFleetsOffByDefault() {
+        check(!Settings.others, "without LunaLib, other fleets are off");
+        String row = null;
+        boolean oldKey = false;
+        try {
+            for (String line : java.nio.file.Files.readAllLines(java.nio.file.Paths.get("data/config/LunaSettings.csv"))) {
+                if (line.startsWith("ucb_otherFleets,")) row = line;
+                if (line.startsWith("ucb_others,")) oldKey = true;
+            }
+        } catch (java.io.IOException e) {
+            check(false, "LunaSettings.csv could not be read: " + e);
+            return;
+        }
+        check(row != null, "LunaSettings.csv has ucb_otherFleets");
+        check(row != null && row.split(",")[3].equals("false"), "ucb_otherFleets defaults to false");
+        check(!oldKey, "the old key ucb_others is gone (players' saved settings hold it as on)");
     }
 
     private static void same(float actual, float expected, String what) {

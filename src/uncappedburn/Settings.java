@@ -16,8 +16,8 @@ final class Settings {
 
     /** The player's fleet goes past burn 20 and pays fuel per distance. */
     static volatile boolean player = true;
-    /** Every other fleet goes past burn 20. */
-    static volatile boolean others = true;
+    /** Every other fleet goes past burn 20. Off by default (author, 2026-12-12): off, they are never looked at. */
+    static volatile boolean others = false;
     /** Every burn level times this. */
     static volatile float burnMult = 1f;
     /** What each burn level above 20 is worth. */
@@ -47,7 +47,9 @@ final class Settings {
         if (!luna) return;
         try {
             player = bool("ucb_player", true);
-            others = bool("ucb_others", true);
+            // 1.2.0 renamed ucb_others: LunaLib had saved the old default (on) for anyone who changed
+            // any setting, and the new default (off) has to reach them too.
+            others = bool("ucb_otherFleets", false);
             burnMult = clamp(number("ucb_burnMult", 1f), 0.1f, 10f);
             speedPast20 = clamp(number("ucb_speedPast20", 1f), 0f, 5f);
             Integer max = LunaBridge.integer("ucb_maxBurn");

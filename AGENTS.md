@@ -18,7 +18,10 @@ dependencies, plain Java 17, utility mod (nothing is saved).
 
 Decisions (author, 2026-12-10, on the first ticket):
 
-- Every fleet goes faster, not only the player's.
+- Every fleet goes faster, not only the player's. Changed 2026-12-12 (1.2.0, ticket "Uncapped Burn costs 9%
+  of every campaign frame"): other fleets only when the player switches "Other fleets" on; off by default,
+  and while off the mod does no work for them ("make enemy fleets never count ... if you have the toggle
+  off. And make it off by default").
 - Fuel is paid per distance at any speed ("agnostic to burn speed").
 - Bar laps: 21-40 light blue, 41-60 red, 61-80 crimson, 81-100 deep purple; the bar stops at 100.
 
@@ -75,8 +78,11 @@ The decompiled game is in the workspace at `tools/decompiler/out/starsector-core
 - Storms still push only up to burn 30 (`maxStormStrikeBurn`, unchanged).
 - Settings (1.1.0, LunaLib optional, author's request 2026-12-10, "All three" multipliers): `Settings`
   reads `data/config/LunaSettings.csv` through `LunaBridge` (the only class that names LunaLib; build check)
-  at application load, game load and on every change. `ucb_player` / `ucb_others` switch fleets on (off: the
-  game's own speed; the player's fuel rule follows `ucb_player`). For fleets switched on,
+  at application load, game load and on every change. `ucb_player` / `ucb_otherFleets` switch fleets on (off: the
+  game's own speed; the player's fuel rule follows `ucb_player`). `ucb_otherFleets` (1.2.0, was `ucb_others`,
+  renamed because LunaLib saves every value once any setting is changed, so the old "on" default sat in
+  players' saved settings) is off by default; while off, `BurnUncapper.leaveOthersAlone` takes the bonus off
+  other commanders once and then the mod collects no fleet lists and does no burn math for them. For fleets switched on,
   `BurnMath.movingBurn`: real burn x `ucb_burnMult`, then at most `ucb_maxBurn` (0 = no limit), then each
   level above 20 worth `ucb_speedPast20`. The commander bonus = that speed / the game's capped speed, so it
   can be below 1 too. The HUD burn number is measured from speed and `speedPerBurnLevel` is cached at game

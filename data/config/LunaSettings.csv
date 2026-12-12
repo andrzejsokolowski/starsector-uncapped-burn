@@ -1,7 +1,7 @@
 fieldID,fieldName,fieldType,defaultValue,secondaryValue,fieldDescription,minValue,maxValue,tab
 ucb_header_fleets,Fleets Header,Header,Fleets,,,,,
 ucb_player,Your fleet,Boolean,true,,"On: your fleet can go past burn 20 and pays fuel for every light-year traveled. Off: your fleet works as in vanilla.",,,
-ucb_others,Other fleets,Boolean,true,,"On: every other fleet can go past burn 20 too. Off: they stop at burn 20, as in vanilla.",,,
+ucb_otherFleets,Other fleets,Boolean,false,,"On: every other fleet can go past burn 20 too. Off: they stop at burn 20, as in vanilla, and the mod does no work for them.",,,
 ucb_header_speed,Speed Header,Header,Speed,,"These apply to the fleets switched on above.",,,
 ucb_burnMult,Burn level multiplier,Double,1,,"Every burn level times this. 1: normal. 1.5: burn 20 becomes 30.",0.1,5,
 ucb_speedPast20,Speed past burn 20,Double,1,,"What each burn level above 20 is worth. 1: a full level. 0.5: burn 26 moves like burn 23. 0: never faster than burn 20.",0,2,

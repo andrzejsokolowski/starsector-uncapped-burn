@@ -15,12 +15,13 @@ import org.apache.log4j.Logger;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 
 /**
- * Lets every fleet reach the speed of its real burn level, and makes the player pay fuel for the
- * distance traveled at any speed.
+ * Lets the player's fleet (and other fleets, if switched on) reach the speed of its real burn level,
+ * and makes the player pay fuel for the distance traveled at any speed.
  *
  * Speed: the game cuts a fleet's burn level at 20, then multiplies its top speed by the commander's
  * travel speed bonus, which nothing in the game uses. This sets that bonus to (real burn / 20) for
@@ -32,6 +33,9 @@ import java.util.Map;
  * the charge and the line follow distance. Other modifiers on it (slipstreams: half fuel) stay.
  *
  * Both changes are taken off before every save, so saves never hold them and the mod can be removed.
+ *
+ * Other fleets: only when the "Other fleets" setting is on (off by default since 1.2.0). While it is
+ * off, nothing here looks at any fleet but the player's.
  *
  * Cost: the player's fleet is updated every frame. Every other fleet is updated once per
  * BurnMath.REFRESH_SECONDS of game time, a slice of them each frame: working out a fleet's burn walks all
@@ -55,6 +59,8 @@ final class BurnUncapper implements EveryFrameScript {
     private int nextInRound;
     /** Update every fleet on the next running frame: the first one, and the one after a save. */
     private boolean updateAll = true;
+    /** Other fleets were updated since "Other fleets" was last off, so some may carry the bonus. */
+    private boolean othersTouched;
     private boolean stopped;
     private boolean noBonusLogged;
     private int fleetErrors;
@@ -88,7 +94,8 @@ final class BurnUncapper implements EveryFrameScript {
             float perBurn = settings.getSpeedPerBurnLevel();
             float base = settings.getBaseTravelSpeed();
             CampaignFleetAPI player = sector.getPlayerFleet();
-            if (amount > 0f) updateOthers(sector, player, amount, perBurn, base);
+            if (!Settings.others) leaveOthersAlone(player);
+            else if (amount > 0f) updateOthers(sector, player, amount, perBurn, base);
             if (player != null) update(player, Settings.player, perBurn, base);
             updateFuel(Settings.player ? player : null);
         } catch (Throwable t) {
@@ -100,6 +107,7 @@ final class BurnUncapper implements EveryFrameScript {
 
     /** Updates this frame's slice of the other fleets, starting a new round when the last one is done. */
     private void updateOthers(SectorAPI sector, CampaignFleetAPI player, float amount, float perBurn, float base) {
+        othersTouched = true;
         boolean all = updateAll;
         if (all || nextInRound >= round.size()) {
             updateAll = false;
@@ -110,11 +118,35 @@ final class BurnUncapper implements EveryFrameScript {
         }
         int count = all ? round.size() : BurnMath.sliceSize(round.size(), amount, BurnMath.REFRESH_SECONDS);
         int end = Math.min(round.size(), nextInRound + count);
-        boolean others = Settings.others;
         while (nextInRound < end) {
             CampaignFleetAPI fleet = round.get(nextInRound);
             round.set(nextInRound++, null); // a fleet that despawns is not held until the round ends
-            if (fleet != player) updateSafely(fleet, others, perBurn, base);
+            if (fleet != player) updateSafely(fleet, true, perBurn, base);
+        }
+    }
+
+    /**
+     * "Other fleets" is off: no work for any fleet but the player's. Right after it was switched off,
+     * takes the speed bonus off every other fleet once; after that this returns at once. The next
+     * time it is switched on, every fleet is updated in that frame.
+     */
+    private void leaveOthersAlone(CampaignFleetAPI player) {
+        if (!othersTouched) return;
+        othersTouched = false;
+        round.clear();
+        nextInRound = 0;
+        updateAll = true;
+        PersonAPI mine = player == null ? null : player.getCommander();
+        Iterator<PersonAPI> it = boosted.keySet().iterator();
+        while (it.hasNext()) {
+            PersonAPI person = it.next();
+            if (person == mine) continue;
+            it.remove();
+            try {
+                takeOff(person);
+            } catch (RuntimeException e) {
+                LOG.warn("Uncapped Burn could not reset a commander's speed", e);
+            }
         }
     }
 

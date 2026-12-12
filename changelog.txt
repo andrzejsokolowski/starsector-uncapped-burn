@@ -1,3 +1,8 @@
+Version 1.2.0 (2026-12-12)
+- Other fleets now stop at burn 20 by default, as in vanilla. Switch "Other fleets" on in the LunaLib settings to let them go past it again.
+- "Other fleets" starts off for everyone, also if you had changed other settings before. Switch it on again if you want it.
+- Less work while "Other fleets" is off: the mod no longer checks any fleet but yours.
+
 Version 1.1.2 (2026-12-12)
 - Less lag: other fleets' speed past burn 20 is now updated four times per second of game time, a few fleets each frame, instead of every fleet on every frame. Your own fleet still updates every frame.
 
